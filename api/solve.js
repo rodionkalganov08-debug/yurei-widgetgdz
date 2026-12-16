@@ -93,11 +93,14 @@ export default async function handler(req, res) {
         'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        model: 'arcee-ai/trinity-mini:free',
+            body: JSON.stringify({
+        model: 'openrouter/free',
+        reasoning: { effort: 'none' },
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.2,
         max_tokens: 900
+      })
+
       })
     });
 
