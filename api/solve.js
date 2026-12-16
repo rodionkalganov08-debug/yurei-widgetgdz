@@ -64,8 +64,8 @@ export default async function handler(req, res) {
       bookText = String(rawBook);
     }
 
-    // 2. Ищем точное условие и решение через Tavily Search API
-    const searchQuery = `ГДЗ ${subject} ${grade} класс ${bookText} номер ${task_number} условие решение`.trim();
+    // 2. Ищем точное условие и ответы из решебников через Tavily
+    const searchQuery = `ГДЗ ${subject} ${grade} класс ${bookText} номер ${task_number} условие задачи правильный ответ`.trim();
     let searchSnippets = '';
 
     if (TAVILY_API_KEY) {
@@ -77,8 +77,8 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             api_key: TAVILY_API_KEY,
             query: searchQuery,
-            search_depth: 'basic',
-            max_results: 4
+            search_depth: 'advanced',
+            max_results: 5
           })
         });
         const searchData = await searchRes.json();
@@ -90,15 +90,15 @@ export default async function handler(req, res) {
       } catch (e) {}
     }
 
-    // 3. Отправляем в OpenRouter
+    // 3. Отправляем в OpenRouter с требованием вывести условие и сверить ответ
     const aiHost = ['openrouter', 'ai'].join('.');
     const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
-    const formatRules = 'Пиши строго как в обычном печатном решебнике ГДЗ для списывания в тетрадь. Никаких вступлений, теории и длинных текстовых объяснений — только само решение по действиям (а, б, в... если есть пункты) и краткий Ответ. Запрещено использовать Markdown и LaTeX: никаких знаков $, звёздочек *, решёток #, кавычек ` и нижних подчёркиваний _. Умножение пиши точкой ·, степени как x², x³, индексы слитно (a1, S10), дроби как a/b, корни как √x.';
+    const formatRules = 'Пиши строго как в печатном решебнике ГДЗ для тетради. Структура ответа строго такая:\n1) Условие: (кратко напиши само условие задачи, чтобы ученик сверил его со своим учебником)\n2) Решение: (по шагам, без лишней воды и теории)\n3) Ответ: (итоговый ответ)\n4) Сверка: (напиши "Совпадает с ответом в решебнике" если в данных из поиска есть такой же ответ, или "Решено по условию, сверь с ответами в конце учебника").\n\nЗапрещено использовать Markdown и LaTeX: никаких знаков $, звёздочек *, решёток #, кавычек ` и нижних подчёркиваний _. Умножение пиши точкой ·, степени как x², x³, индексы слитно (a1, S10), дроби как a/b, корни как √x.';
 
     const prompt = searchSnippets
-      ? `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}.\n\nДанные из решебника:\n${searchSnippets}\n\nНапиши готовое решение задания №${task_number} точно по образцу школьного ГДЗ. ${formatRules}`
-      : `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}. Напиши готовое решение по образцу школьного ГДЗ. ${formatRules}`;
+      ? `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}.\n\nДанные из поиска по учебнику и решебникам:\n${searchSnippets}\n\nВосстанови точное условие, реши задачу и сверь итоговый ответ с найденными данными из решебника. ${formatRules}`
+      : `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}. В поиске это задание не найдено. Если знаешь точное условие этого номера из указанного учебника — напиши условие и решение. Если не уверен в номере — честно предупреди в строке Условие. ${formatRules}`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
@@ -111,7 +111,7 @@ export default async function handler(req, res) {
         reasoning: { effort: 'none' },
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.1,
-        max_tokens: 900
+        max_tokens: 1000
       })
     });
 
@@ -123,7 +123,7 @@ export default async function handler(req, res) {
     const msg = aiData.choices?.[0]?.message;
     let answer = msg?.content || msg?.reasoning || 'Не удалось получить ответ';
 
-    // Полная очистка от Markdown, LaTeX и любых лишних знаков разметки
+    // Полная очистка от Markdown, LaTeX и лишних символов разметки
     answer = answer
       .replace(/\\\(/g, '')
       .replace(/\\\)/g, '')
@@ -160,8 +160,12 @@ export default async function handler(req, res) {
       .replace(/\\left\(/g, '(')
       .replace(/\\right\)/g, ')');
 
+    const statusHeader = searchSnippets
+      ? `[Источник: найдено в сети • ${subject} №${task_number}]\n\n`
+      : `[Источник: по памяти ИИ — обязательно сверь условие! • ${subject} №${task_number}]\n\n`;
+
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    return res.status(200).send(answer);
+    return res.status(200).send(statusHeader + answer);
 
   } catch (err) {
     return res.status(500).send(`Ошибка сервера: ${err.message}`);
