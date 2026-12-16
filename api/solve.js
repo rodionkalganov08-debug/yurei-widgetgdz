@@ -56,7 +56,8 @@ export default async function handler(req, res) {
       : JSON.stringify(books);
 
     // 2. Отправляем запрос в бесплатный GitHub Models API
-    const aiEndpoint = 'https://models.' + 'azure.com';
+    const aiEndpoint = 'https://azure.com';
+
     const prompt = `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса. Предмет: ${subject}. Учебники пользователя: ${bookInfo}. Задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение так, как его оформляют в школьной тетради в РФ (Дано, Найти, Решение, Ответ — где применимо). Без лишней воды.`;
 
     const aiResponse = await fetch(aiEndpoint, {
