@@ -42,22 +42,20 @@ export default async function handler(req, res) {
     const books = userRow.books_json || userRow.books || userRow.settings || {};
     const bookInfo = books[subject] ? JSON.stringify(books[subject]) : JSON.stringify(books);
 
-    // 2. Запрос к официальному GitHub Models API
-    const host = ['models', 'github', 'ai'].join('.');
-    const aiUrl = `https://${host}/inference/chat/completions`;
+    // 2. Запрос к рабочему эндпоинту GitHub Models
+    const host = ['models', 'inference', 'ai', 'azure', 'com'].join('.');
+    const aiUrl = `https://${host}/chat/completions`;
 
     const prompt = `Реши школьное задание. Класс: ${grade}. Предмет: ${subject}. Учебник: ${bookInfo}. Номер: ${task_number}. Напиши условие (если знаешь) и пошаговое решение как в школьной тетради (Дано, Решение, Ответ). Кратко и без воды.`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
       headers: {
-        'Accept': 'application/vnd.github+json',
         'Authorization': `Bearer ${GITHUB_TOKEN}`,
-        'X-GitHub-Api-Version': '2022-11-28',
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'openai/gpt-4o-mini',
+        model: 'gpt-4o-mini',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.3
       })
