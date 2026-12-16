@@ -40,7 +40,21 @@ export default async function handler(req, res) {
     const userRow = rows[0];
     const grade = userRow.grade || userRow.class || userRow.user_grade || '';
     const books = userRow.books_json || userRow.books || userRow.settings || {};
-    const rawBook = books[subject];
+        const subjectMap = {
+      'Алгебра': 'algebra',
+      'Математика': 'algebra',
+      'Геометрия': 'geometry',
+      'Русский язык': 'russian',
+      'Физика': 'physics',
+      'Химия': 'chemistry',
+      'Английский язык': 'english'
+    };
+    const mappedKey = subjectMap[subject];
+    const foundKey = Object.keys(books).find(
+      k => k === subject || k === mappedKey || k.toLowerCase().includes(subject.toLowerCase())
+    );
+    const rawBook = foundKey ? books[foundKey] : null;
+
 
     let bookText = '';
     if (typeof rawBook === 'object' && rawBook !== null) {
@@ -81,8 +95,9 @@ export default async function handler(req, res) {
     const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
     const prompt = searchSnippets
-      ? `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}.\n\nФрагменты из поиска:\n${searchSnippets}\n\nНа основе этих фрагментов восстанови точное условие задачи и напиши подробное, правильное пошаговое решение как для школьной тетради (Дано, Решение, Ответ — где применимо). Без лишних вступлений.`
-      : `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение как для школьной тетради (Дано, Решение, Ответ).`;
+      ? `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}.\n\nФрагменты из поиска:\n${searchSnippets}\n\nНа основе этих фрагментов восстанови точное условие задачи и напиши подробное, правильное пошаговое решение как для школьной тетради (Дано, Решение, Ответ — где применимо). Без лишних вступлений. Пиши формулы обычным текстом без знаков $ и команд LaTeX (вместо \cdot пиши ·, вместо ^2 пиши ², вместо дробей используй /).`
+
+      : `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение как для школьной тетради (Дано, Решение, Ответ). Пиши формулы обычным текстом без знаков $ и команд LaTeX (вместо \cdot пиши ·, вместо ^2 пиши ², вместо дробей используй /).`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
