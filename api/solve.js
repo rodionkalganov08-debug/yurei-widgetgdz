@@ -10,7 +10,7 @@ export default async function handler(req, res) {
   const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !OPENROUTER_API_KEY) {
-    return res.status(500).json({ error: 'Не заданы ключи в Vercel' });
+    return res.status(500).send('Не заданы ключи в Vercel');
   }
 
   try {
@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     const { user_id, subject, task_number } = data || {};
 
     if (!user_id || !subject || !task_number) {
-      return res.status(400).json({ error: 'Передайте user_id, subject и task_number' });
+      return res.status(400).send('Передайте user_id, subject и task_number');
     }
 
     // 1. Читаем класс и учебник пользователя из Supabase
@@ -34,7 +34,7 @@ export default async function handler(req, res) {
 
     const rows = await sbResponse.json();
     if (!Array.isArray(rows) || rows.length === 0) {
-      return res.status(404).json({ error: 'Пользователь не найден. Сохрани настройки на сайте!' });
+      return res.status(404).send('Пользователь не найден. Сохрани настройки на сайте!');
     }
 
     const userRow = rows[0];
@@ -42,7 +42,6 @@ export default async function handler(req, res) {
     const books = userRow.books_json || userRow.books || userRow.settings || {};
     const rawBook = books[subject];
 
-    // Аккуратно достаём автора и год учебника
     let bookText = '';
     if (typeof rawBook === 'object' && rawBook !== null) {
       bookText = [rawBook.author, rawBook.year].filter(Boolean).join(' ');
@@ -50,7 +49,7 @@ export default async function handler(req, res) {
       bookText = String(rawBook);
     }
 
-    // 2. Ищем условие задачи в интернете (DuckDuckGo без ключей)
+    // 2. Ищем условие задачи в интернете
     const searchQuery = `${subject} ${grade} класс ${bookText} номер ${task_number} условие решение гдз`.trim();
     let searchSnippets = '';
 
@@ -75,17 +74,15 @@ export default async function handler(req, res) {
       if (cleanSnippets.length > 0) {
         searchSnippets = cleanSnippets.join('\n---\n');
       }
-    } catch (e) {
-      // Если поиск временно недоступен, нейросеть попробует решить сама
-    }
+    } catch (e) {}
 
-    // 3. Отправляем найденные данные и задачу в OpenRouter
+    // 3. Отправляем в OpenRouter
     const aiHost = ['openrouter', 'ai'].join('.');
     const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
     const prompt = searchSnippets
-      ? `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}.\n\nВот фрагменты из поиска по этому заданию:\n${searchSnippets}\n\nНа основе этих фрагментов восстанови точное условие задачи и напиши подробное, правильное пошаговое решение как для школьной тетради (Дано, Решение, Ответ — где применимо). Без лишних вступлений.`
-      : `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}. Если знаешь точное условие из этого учебника — напиши условие и пошаговое решение для школьной тетради. Если точного текста нет в памяти — честно напиши об этом и попроси ввести текст задачи.`;
+      ? `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}.\n\nФрагменты из поиска:\n${searchSnippets}\n\nНа основе этих фрагментов восстанови точное условие задачи и напиши подробное, правильное пошаговое решение как для школьной тетради (Дано, Решение, Ответ — где применимо). Без лишних вступлений.`
+      : `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'ФГОС'}, задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение как для школьной тетради (Дано, Решение, Ответ).`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
@@ -93,31 +90,27 @@ export default async function handler(req, res) {
         'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
         'Content-Type': 'application/json'
       },
-            body: JSON.stringify({
+      body: JSON.stringify({
         model: 'openrouter/free',
         reasoning: { effort: 'none' },
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.2,
         max_tokens: 900
       })
-
-      })
     });
 
     const aiData = await aiResponse.json();
     if (!aiResponse.ok) {
-      return res.status(502).json({
-        error: `Ошибка OpenRouter: ${aiData.error?.message || JSON.stringify(aiData)}`
-      });
+      return res.status(502).send(`Ошибка OpenRouter: ${aiData.error?.message || JSON.stringify(aiData)}`);
     }
 
     const msg = aiData.choices?.[0]?.message;
     const answer = msg?.content || msg?.reasoning || 'Не удалось получить ответ';
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-return res.status(200).send(answer);
 
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.status(200).send(answer);
 
   } catch (err) {
-    return res.status(500).json({ error: `Ошибка сервера: ${err.message}` });
+    return res.status(500).send(`Ошибка сервера: ${err.message}`);
   }
 }
