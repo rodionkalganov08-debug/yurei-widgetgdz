@@ -94,11 +94,11 @@ export default async function handler(req, res) {
     const aiHost = ['openrouter', 'ai'].join('.');
     const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
-    const formatRules = 'Пиши обычным текстом для тетради. Строго запрещено использовать LaTeX, знаки $, звёздочки ** и решётки ###. Вместо умножения пиши ·, степени пиши как x², x³, дроби как a/b, корни как √x.';
+    const formatRules = 'Пиши строго как в обычном печатном решебнике ГДЗ для списывания в тетрадь. Никаких вступлений, теории и длинных текстовых объяснений — только само решение по действиям (а, б, в... если есть пункты) и краткий Ответ. Запрещено использовать LaTeX, знаки $, звёздочки **, решётки ### и нижние подчёркивания _. Умножение пиши точкой ·, степени как x², x³, индексы слитно (a1, S10), дроби как a/b, корни как √x.';
 
     const prompt = searchSnippets
-      ? `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}.\n\nНайденные данные из учебника/ГДЗ:\n${searchSnippets}\n\nНа основе этих данных напиши точное условие задания №${task_number} и чистое пошаговое решение (Дано, Решение, Ответ). Без вступлений. ${formatRules}`
-      : `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}. Напиши условие и подробное решение. Без вступлений. ${formatRules}`;
+      ? `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}.\n\nДанные из решебника:\n${searchSnippets}\n\nНапиши готовое решение задания №${task_number} точно по образцу школьного ГДЗ. ${formatRules}`
+      : `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}. Напиши готовое решение по образцу школьного ГДЗ. ${formatRules}`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
@@ -110,7 +110,7 @@ export default async function handler(req, res) {
         model: 'openrouter/free',
         reasoning: { effort: 'none' },
         messages: [{ role: 'user', content: prompt }],
-        temperature: 0.2,
+        temperature: 0.1,
         max_tokens: 900
       })
     });
@@ -123,7 +123,7 @@ export default async function handler(req, res) {
     const msg = aiData.choices?.[0]?.message;
     let answer = msg?.content || msg?.reasoning || 'Не удалось получить ответ';
 
-    // Принудительная очистка всех технических и LaTeX символов
+    // Принудительная очистка всех технических, LaTeX и индексных символов
     answer = answer
       .replace(/\$\$/g, '')
       .replace(/\$/g, '')
@@ -145,6 +145,8 @@ export default async function handler(req, res) {
       .replace(/\^3/g, '³')
       .replace(/\^4/g, '⁴')
       .replace(/\^n/g, 'ⁿ')
+      .replace(/_\{([^}]+)\}/g, '$1')
+      .replace(/_([a-zA-Z0-9]+)/g, '$1')
       .replace(/\\left\(/g, '(')
       .replace(/\\right\)/g, ')');
 
