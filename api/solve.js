@@ -110,7 +110,9 @@ export default async function handler(req, res) {
 
     const msg = aiData.choices?.[0]?.message;
     const answer = msg?.content || msg?.reasoning || 'Не удалось получить ответ';
-    return res.status(200).json({ answer });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+return res.status(200).send(answer);
+
 
   } catch (err) {
     return res.status(500).json({ error: `Ошибка сервера: ${err.message}` });
