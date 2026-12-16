@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Умный виджет ГДЗ — настройка учебников</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#07080f; --ink:#eceefb; --muted:#9296b3; --faint:#5d6180;
+  --glass:rgba(255,255,255,.045); --glass-2:rgba(255,255,255,.08); --line:rgba(255,255,255,.1);
+  --violet:#8b5cf6; --blue:#38bdf8; --ok:#34d399; --err:#fb7185;
+  --grad:linear-gradient(120deg,#8b5cf6 0%,#5b8cff 55%,#38bdf8 100%);
+  --r-lg:22px; --r-md:14px; --r-sm:10px;
+}
+*{box-sizing:border-box;margin:0}
+html{color-scheme:dark;-webkit-text-size-adjust:100%}
+body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;line-height:1.5;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);overflow-x:hidden}
+body::before,body::after{content:"";position:fixed;z-index:-1;border-radius:50%;filter:blur(110px);opacity:.38;pointer-events:none}
+body::before{width:560px;height:560px;background:#6d4cf5;top:-180px;left:-140px}
+body::after{width:520px;height:520px;background:#1d8fe0;bottom:-200px;right:-120px;opacity:.3}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.hidden{display:none!important}
+
+/* screens */
+.screen{display:none}
+.screen.active{display:block;animation:in .35s ease both}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--r-lg);
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 20px 60px -30px rgba(0,0,0,.7)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;border-radius:var(--r-md);
+  padding:13px 20px;font-weight:600;transition:transform .15s,box-shadow .2s,background .2s,opacity .2s}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:0 10px 30px -10px rgba(110,90,250,.8)}
+.btn-primary:hover:not([disabled]){box-shadow:0 14px 36px -8px rgba(110,110,255,.95)}
+.btn-ghost{background:var(--glass-2);border:1px solid var(--line)}
+.btn-ghost:hover{background:rgba(255,255,255,.12)}
+.btn-sm{padding:9px 14px;font-size:.875rem;border-radius:var(--r-sm)}
+
+label,.lbl{display:block;font-size:.8125rem;font-weight:500;color:var(--muted);margin-bottom:6px}
+.field{width:100%;background:rgba(5,6,14,.55);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;
+  font-size:1rem;transition:border-color .2s,box-shadow .2s}
+.field::placeholder{color:var(--faint)}
+.field:hover{border-color:rgba(255,255,255,.2)}
+.field:focus{outline:0;border-color:var(--violet);box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+select.field{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:38px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239296b3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 14px center}
+select.field option{background:#12142a;color:var(--ink)}
+.field[disabled]{opacity:.45;cursor:not-allowed}
+
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.01em}
+.logo-mark{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;box-shadow:0 8px 24px -8px rgba(120,100,255,.9)}
+.logo-mark svg{width:18px;height:18px}
+
+/* config banner */
+.banner{margin:16px auto 0;max-width:1040px;padding:12px 16px;border-radius:var(--r-md);background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35);color:#fcd34d;font-size:.875rem}
+.banner code{background:rgba(0,0,0,.35);padding:1px 6px;border-radius:6px}
+
+/* auth */
+#screen-auth{min-height:100vh}
+#screen-auth.active{display:grid;place-items:center;padding:24px 16px}
+.auth-card{width:100%;max-width:420px;padding:32px 28px}
+.auth-card h1{font-size:1.65rem;letter-spacing:-.02em;line-height:1.2;margin:22px 0 6px}
+.auth-card p.sub{color:var(--muted);font-size:.9375rem;margin-bottom:22px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:rgba(5,6,14,.55);border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:20px}
+.tab{border:0;background:transparent;color:var(--muted);padding:10px;border-radius:10px;font-weight:600;cursor:pointer;transition:background .2s,color .2s}
+.tab[aria-selected="true"]{background:var(--glass-2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.stack{display:grid;gap:14px}
+.form-error{min-height:20px;font-size:.875rem;color:var(--err)}
+.form-error.info{color:var(--ok)}
+.auth-card .btn{width:100%}
+
+/* dashboard */
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 56px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 22px}
+.who{display:flex;align-items:center;gap:12px;min-width:0}
+.who span{color:var(--muted);font-size:.875rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:36vw}
+.panel{padding:24px;margin-bottom:20px}
+.panel h2{font-size:1.2rem;letter-spacing:-.01em;margin-bottom:4px}
+.panel p.hint{color:var(--muted);font-size:.9rem;margin-bottom:18px}
+.idrow{display:flex;gap:10px;flex-wrap:wrap}
+.idbox{flex:1 1 300px;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem;padding:12px 14px;border-radius:var(--r-sm);
+  background:rgba(5,6,14,.65);border:1px dashed rgba(139,92,246,.55);color:#cdbfff;overflow-x:auto;white-space:nowrap}
+.grades{display:flex;flex-wrap:wrap;gap:8px}
+.grade{min-width:56px;padding:11px 14px;border-radius:var(--r-sm);border:1px solid var(--line);background:rgba(5,6,14,.45);
+  color:var(--muted);font-weight:600;cursor:pointer;transition:all .2s}
+.grade:hover{color:var(--ink);border-color:rgba(255,255,255,.25)}
+.grade[aria-checked="true"]{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 8px 24px -10px rgba(110,100,255,.9)}
+.subjects{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.subject{padding:18px;border-radius:var(--r-md);background:rgba(255,255,255,.035);border:1px solid var(--line);display:grid;gap:12px;transition:border-color .2s,opacity .2s}
+.subject.set{border-color:rgba(139,92,246,.5)}
+.subject.off{opacity:.55}
+.subject h3{font-size:1rem;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.subject h3 small{font-size:.75rem;font-weight:500;color:var(--faint)}
+.savebar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px}
+.savebar .note{color:var(--muted);font-size:.875rem}
+
+/* tester */
+.tester{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}
+.tester .controls{display:grid;gap:14px;align-content:start}
+.empty{padding:18px;border-radius:var(--r-md);border:1px dashed var(--line);color:var(--muted);font-size:.9rem}
+.out{border-radius:var(--r-md);background:#05060d;border:1px solid var(--line);overflow:hidden;min-width:0}
+.out header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line);font-size:.8125rem;color:var(--muted)}
+.out pre{padding:16px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.875rem;line-height:1.7;overflow-x:auto;min-height:190px;color:#c9cdea}
+.out pre .k{color:#8fb4ff}.out pre .s{color:#86efac}.out pre .n{color:#fbbf77}.out pre .p{color:var(--faint)}
+.out .ph{color:var(--faint);font-family:inherit}
+
+/* toast */
+#toasts{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:grid;gap:10px;width:min(92vw,380px)}
+.toast{display:flex;align-items:center;gap:10px;padding:13px 16px;border-radius:var(--r-md);background:rgba(18,20,42,.9);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 16px 40px -12px rgba(0,0,0,.8);
+  font-size:.9375rem;animation:toast .3s ease both}
+.toast::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok);flex:none}
+.toast.error::before{background:var(--err);box-shadow:0 0 12px var(--err)}
+.toast.out-anim{opacity:0;transform:translateY(8px);transition:all .3s}
+@keyframes toast{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+
+@media (max-width:760px){
+  .tester{grid-template-columns:1fr}
+  .panel{padding:18px}
+  .who span{display:none}
+  .savebar .btn{width:100%}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="config-banner" class="banner hidden" role="alert">
+  Supabase не настроен. Укажите <code>SUPABASE_URL</code> и <code>SUPABASE_ANON_KEY</code> в начале блока <code>&lt;script&gt;</code>.
+</div>
+
+<!-- ============ ЭКРАН АВТОРИЗАЦИИ ============ -->
+<main id="screen-auth" class="screen active">
+  <section class="auth-card glass">
+    <div class="logo">
+      <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+      Виджет ГДЗ
+    </div>
+    <h1 id="auth-title">С возвращением</h1>
+    <p class="sub" id="auth-sub">Войдите, чтобы настроить учебники для виджета.</p>
+
+    <div class="tabs" role="tablist" aria-label="Вход или регистрация">
+      <button class="tab" role="tab" id="tab-login" aria-selected="true" type="button">Вход</button>
+      <button class="tab" role="tab" id="tab-register" aria-selected="false" type="button">Регистрация</button>
+    </div>
+
+    <form id="auth-form" class="stack" novalidate>
+      <div>
+        <label for="email">Email</label>
+        <input class="field" id="email" type="email" autocomplete="email" inputmode="email" placeholder="name@example.com" required>
+      </div>
+      <div>
+        <label for="password">Пароль</label>
+        <input class="field" id="password" type="password" autocomplete="current-password" placeholder="Не короче 6 символов" required>
+      </div>
+      <div id="confirm-wrap" class="hidden">
+        <label for="password2">Повторите пароль</label>
+        <input class="field" id="password2" type="password" autocomplete="new-password" placeholder="Ещё раз тот же пароль">
+      </div>
+      <div id="auth-msg" class="form-error" role="alert" aria-live="polite"></div>
+      <button class="btn btn-primary" id="auth-submit" type="submit">Войти</button>
+    </form>
+  </section>
+</main>
+
+<!-- ============ ЛИЧНЫЙ КАБИНЕТ ============ -->
+<main id="screen-dash" class="screen">
+  <div class="wrap">
+    <header class="topbar">
+      <div class="logo">
+        <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+        Виджет ГДЗ
+      </div>
+      <div class="who">
+        <span id="user-email"></span>
+        <button class="btn btn-ghost btn-sm" id="logout" type="button">Выйти</button>
+      </div>
+    </header>
+
+    <section class="panel glass">
+      <h2>Ваш Widget ID</h2>
+      <p class="hint">Вставьте этот ID в мобильный виджет, чтобы он узнал ваши учебники.</p>
+      <div class="idrow">
+        <div class="idbox" id="widget-id" aria-label="Widget ID"></div>
+        <button class="btn btn-ghost" id="copy-id" type="button">Скопировать ID</button>
+      </div>
+    </section>
+
+    <section class="panel glass">
+      <h2>Класс</h2>
+      <p class="hint">От класса зависит, какие предметы доступны.</p>
+      <div class="grades" id="grades" role="radiogroup" aria-label="Класс"></div>
+    </section>
+
+    <section class="panel glass">
+      <h2>Учебники</h2>
+      <p class="hint">Выберите автора и при необходимости уточните год издания.</p>
+      <div class="subjects" id="subjects"></div>
+      <div class="savebar">
+        <button class="btn btn-primary" id="save" type="button">Сохранить настройки для виджета</button>
+        <span class="note" id="save-note"></span>
+      </div>
+    </section>
+
+    <section class="panel glass">
+      <h2>Быстрый тест виджета</h2>
+      <p class="hint">Так выглядит запрос, который виджет отправит на сервер. Предметы берутся из сохранённых настроек.</p>
+      <div class="tester">
+        <div class="controls" id="tester-controls">
+          <div>
+            <label for="t-subject">Предмет</label>
+            <select class="field" id="t-subject"></select>
+          </div>
+          <div>
+            <label for="t-task">Номер задания</label>
+            <input class="field" id="t-task" type="text" inputmode="decimal" maxlength="12" placeholder="Например, 345">
+          </div>
+          <button class="btn btn-primary" id="t-run" type="button">Проверить запрос</button>
+          <div class="form-error" id="t-err" role="alert"></div>
+        </div>
+        <div class="out">
+          <header><span>JSON-запрос</span><button class="btn btn-ghost btn-sm" id="t-copy" type="button" disabled>Копировать</button></header>
+          <pre id="t-json"><span class="ph">Здесь появится запрос после проверки.</span></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+/* ====== НАСТРОЙКИ SUPABASE ====== */
+const SUPABASE_URL = 'https://nxhgywxstzeuolwqsgqo.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_nGVp2eAVSiWGHzLy8-3xRQ_UjG111EM';
+
+/* ====== ДАННЫЕ ПРЕДМЕТОВ ====== */
+const SUBJECTS = [
+  { key: 'algebra',   title: g => g < 7 ? 'Математика' : 'Алгебра', minGrade: 5,
+    books: ['Макарычев', 'Мерзляк', 'Мордкович', 'Виленкин', 'Никольский'] },
+  { key: 'geometry',  title: () => 'Геометрия', minGrade: 7,
+    books: ['Атанасян', 'Мерзляк', 'Погорелов'] },
+  { key: 'russian',   title: () => 'Русский язык', minGrade: 5,
+    books: ['Ладыженская', 'Разумовская', 'Баранов', 'Рыбченкова'] },
+  { key: 'physics',   title: () => 'Физика', minGrade: 7,
+    books: ['Пёрышкин', 'Мякишев', 'Кабардин'] },
+  { key: 'chemistry', title: () => 'Химия', minGrade: 8,
+    books: ['Габриелян', 'Рудзитис', 'Ерёмин'] },
+  { key: 'english',   title: () => 'Английский язык', minGrade: 5,
+    books: ['Spotlight (Ваулина)', 'Rainbow English (Афанасьева)', 'Биболетова'] }
+];
+const GRADES = [5, 6, 7, 8, 9, 10, 11];
+
+/* ====== СОСТОЯНИЕ ====== */
+const $ = s => document.querySelector(s);
+const isConfigured = !SUPABASE_URL.includes('ВСТАВЬ') && !SUPABASE_ANON_KEY.includes('ВСТАВЬ');
+let sb = null;
+const state = { user: null, grade: 9, books: {}, saved: null, mode: 'login', lastRequest: null };
+
+if (isConfigured && window.supabase) {
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+} else {
+  $('#config-banner').classList.remove('hidden');
+}
+
+/* ====== УТИЛИТЫ ====== */
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  $('#screen-' + name).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function toast(text, type) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (type === 'error' ? ' error' : '');
+  el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => {
+    el.classList.add('out-anim');
+    setTimeout(() => el.remove(), 320);
+  }, 3200);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) {}
+    ta.remove();
+    return ok;
+  }
+}
+
+function humanError(err) {
+  const msg = (err && err.message || '').toLowerCase();
+  const code = (err && err.code || '').toLowerCase();
+  if (msg.includes('invalid login credentials')) return 'Неверный email или пароль.';
+  if (msg.includes('email not confirmed') || code === 'email_not_confirmed') return 'Почта не подтверждена. Проверьте почту и перейдите по ссылке из письма.';
+  if (msg.includes('already registered') || code === 'user_already_exists') return 'Этот email уже зарегистрирован. Перейдите на вкладку «Вход».';
+  if (msg.includes('at least') && msg.includes('characters')) return 'Пароль слишком короткий. Используйте не меньше 6 символов.';
+  if (msg.includes('weak') || code === 'weak_password') return 'Пароль слишком простой. Добавьте цифры или буквы разного регистра.';
+  if (msg.includes('rate limit') || code.includes('rate_limit')) return 'Слишком много попыток. Подождите минуту и повторите.';
+  if (msg.includes('invalid email') || code === 'email_address_invalid') return 'Проверьте адрес почты: он указан неверно.';
+  if (msg.includes('failed to fetch') || msg.includes('network')) return 'Нет связи с сервером. Проверьте интернет и повторите.';
+  if (msg.includes('row-level security') || code === '42501') return 'Нет доступа к данным. Проверьте политики RLS в Supabase.';
+  if (code === '42p01' || msg.includes('does not exist')) return 'Таблица user_settings не найдена. Выполните SQL-скрипт в Supabase.';
+  return 'Что-то пошло не так: ' + (err && err.message ? err.message : 'неизвестная ошибка') + '.';
+}
+
+/* ====== АВТОРИЗАЦИЯ ====== */
+function setMode(mode) {
+  state.mode = mode;
+  const reg = mode === 'register';
+  $('#tab-login').setAttribute('aria-selected', String(!reg));
+  $('#tab-register').setAttribute('aria-selected', String(reg));
+  $('#confirm-wrap').classList.toggle('hidden', !reg);
+  $('#auth-title').textContent = reg ? 'Создайте аккаунт' : 'С возвращением';
+  $('#auth-sub').textContent = reg ? 'Зарегистрируйтесь, чтобы сохранить свои учебники.' : 'Войдите, чтобы настроить учебники для виджета.';
+  $('#auth-submit').textContent = reg ? 'Зарегистрироваться' : 'Войти';
+  $('#password').setAttribute('autocomplete', reg ? 'new-password' : 'current-password');
+  setAuthMsg('');
+}
+function setAuthMsg(text, info) {
+  const el = $('#auth-msg');
+  el.textContent = text;
+  el.classList.toggle('info', !!info);
+}
+
+$('#tab-login').addEventListener('click', () => setMode('login'));
+$('#tab-register').addEventListener('click', () => setMode('register'));
+
+$('#auth-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  setAuthMsg('');
+  if (!sb) { setAuthMsg('Сначала укажите SUPABASE_URL и SUPABASE_ANON_KEY в коде.'); return; }
+
+  const email = $('#email').value.trim();
+  const password = $('#password').value;
+  if (!email) return setAuthMsg('Введите email.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return setAuthMsg('Проверьте адрес почты: он указан неверно.');
+  if (!password) return setAuthMsg('Введите пароль.');
+  if (password.length < 6) return setAuthMsg('Пароль слишком короткий. Используйте не меньше 6 символов.');
+  if (state.mode === 'register' && password !== $('#password2').value) return setAuthMsg('Пароли не совпадают.');
+
+  const btn = $('#auth-submit');
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Подождите…';
+  try {
+    if (state.mode === 'login') {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } else {
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) throw error;
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw { code: 'user_already_exists', message: 'User already registered' };
+      }
+      if (!data.session) {
+        setAuthMsg('Проверьте почту: мы отправили ссылку для подтверждения аккаунта.', true);
+        $('#password').value = ''; $('#password2').value = '';
+      }
+    }
+  } catch (err) {
+    setAuthMsg(humanError(err));
+  } finally {
+    btn.disabled = false; btn.textContent = label;
+  }
+});
+
+$('#logout').addEventListener('click', async () => {
+  if (!sb) return;
+  const { error } = await sb.auth.signOut();
+  if (error) toast(humanError(error), 'error');
+});
+
+/* ====== КАБИНЕТ: КЛАСС И УЧЕБНИКИ ====== */
+function renderGrades() {
+  const box = $('#grades');
+  box.innerHTML = '';
+  GRADES.forEach(g => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'grade';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(g === state.grade));
+    b.textContent = g;
+    b.addEventListener('click', () => { state.grade = g; renderGrades(); renderSubjects(); });
+    box.appendChild(b);
+  });
+}
+
+function renderSubjects() {
+  const box = $('#subjects');
+  box.innerHTML = '';
+  SUBJECTS.forEach(sub => {
+    const available = state.grade >= sub.minGrade;
+    const cur = state.books[sub.key] || { book: '', year: '' };
+
+    const card = document.createElement('div');
+    card.className = 'subject' + (available ? '' : ' off') + (available && cur.book ? ' set' : '');
+
+    const h = document.createElement('h3');
+    h.textContent = sub.title(state.grade);
+    if (!available) {
+      const s = document.createElement('small');
+      s.textContent = 'с ' + sub.minGrade + ' класса';
+      h.appendChild(s);
+    }
+    card.appendChild(h);
+
+    const w1 = document.createElement('div');
+    const l1 = document.createElement('label'); l1.textContent = 'Учебник'; l1.htmlFor = 'book-' + sub.key;
+    const sel = document.createElement('select');
+    sel.className = 'field'; sel.id = 'book-' + sub.key; sel.disabled = !available;
+    const none = document.createElement('option'); none.value = ''; none.textContent = 'Не выбран';
+    sel.appendChild(none);
+    sub.books.forEach(b => {
+      const o = document.createElement('option'); o.value = b; o.textContent = b;
+      if (b === cur.book) o.selected = true;
+      sel.appendChild(o);
+    });
+    w1.append(l1, sel);
+
+    const w2 = document.createElement('div');
+    const l2 = document.createElement('label'); l2.textContent = 'Год издания или серия'; l2.htmlFor = 'year-' + sub.key;
+    const inp = document.createElement('input');
+    inp.className = 'field'; inp.id = 'year-' + sub.key; inp.type = 'text'; inp.maxLength = 20;
+    inp.placeholder = '2023 или ФГОС'; inp.value = cur.year || ''; inp.disabled = !available;
+    w2.append(l2, inp);
+
+    const update = () => {
+      state.books[sub.key] = { book: sel.value, year: inp.value.trim() };
+      card.classList.toggle('set', !!sel.value);
+    };
+    sel.addEventListener('change', update);
+    inp.addEventListener('input', update);
+
+    card.append(w1, w2);
+    box.appendChild(card);
+  });
+}
+
+/* Собираем только доступные для класса предметы с выбранным учебником */
+function collectBooks() {
+  const out = {};
+  SUBJECTS.forEach(sub => {
+    const v = state.books[sub.key];
+    if (state.grade >= sub.minGrade && v && v.book) out[sub.key] = { book: v.book, year: v.year || '' };
+  });
+  return out;
+}
+
+$('#save').addEventListener('click', async () => {
+  if (!sb || !state.user) return;
+  const btn = $('#save');
+  const books = collectBooks();
+  btn.disabled = true;
+  btn.textContent = 'Сохраняем…';
+  try {
+    const row = { user_id: state.user.id, grade: state.grade, books_json: books, updated_at: new Date().toISOString() };
+    const { error } = await sb.from('user_settings').upsert(row, { onConflict: 'user_id' });
+    if (error) throw error;
+    state.saved = { grade: state.grade, books };
+    $('#save-note').textContent = Object.keys(books).length
+      ? 'Сохранено предметов: ' + Object.keys(books).length
+      : 'Сохранён только класс: учебники не выбраны.';
+    toast('Настройки сохранены. Виджет получит их при следующем обновлении.');
+    renderTester();
+  } catch (err) {
+    toast(humanError(err), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Сохранить настройки для виджета';
+  }
+});
+
+$('#copy-id').addEventListener('click', async () => {
+  const ok = await copyText(state.user ? state.user.id : '');
+  toast(ok ? 'Widget ID скопирован.' : 'Не удалось скопировать. Выделите ID вручную.', ok ? undefined : 'error');
+});
+
+async function loadSettings() {
+  const { data, error } = await sb.from('user_settings')
+    .select('grade, books_json').eq('user_id', state.user.id).maybeSingle();
+  if (error) { toast(humanError(error), 'error'); return; }
+  if (data) {
+    state.grade = GRADES.includes(data.grade) ? data.grade : 9;
+    state.books = data.books_json && typeof data.books_json === 'object' ? data.books_json : {};
+    state.saved = { grade: state.grade, books: collectBooks() };
+    $('#save-note').textContent = 'Последние сохранённые настройки загружены.';
+  } else {
+    state.saved = null;
+    $('#save-note').textContent = 'Настройки ещё не сохранены.';
+  }
+}
+
+/* ====== БЫСТРЫЙ ТЕСТ ВИДЖЕТА ====== */
+function renderTester() {
+  const sel = $('#t-subject');
+  const prev = sel.value;
+  sel.innerHTML = '';
+  const saved = state.saved ? state.saved.books : {};
+  const keys = SUBJECTS.filter(s => saved[s.key]);
+  keys.forEach(s => {
+    const o = document.createElement('option');
+    o.value = s.key;
+    o.textContent = s.title(state.saved.grade) + ' — ' + saved[s.key].book;
+    sel.appendChild(o);
+  });
+  if (!keys.length) {
+    const o = document.createElement('option');
+    o.textContent = 'Нет сохранённых учебников'; o.value = '';
+    sel.appendChild(o);
+  } else if (keys.some(s => s.key === prev)) {
+    sel.value = prev;
+  }
+  const empty = !keys.length;
+  sel.disabled = empty; $('#t-task').disabled = empty; $('#t-run').disabled = empty;
+  $('#t-err').textContent = empty ? 'Выберите учебники и нажмите «Сохранить настройки для виджета».' : '';
+}
+
+function renderJson(obj) {
+  const pre = $('#t-json');
+  pre.innerHTML = '';
+  const add = (text, cls) => {
+    const s = document.createElement('span');
+    if (cls) s.className = cls;
+    s.textContent = text;
+    pre.appendChild(s);
+  };
+  const entries = Object.entries(obj);
+  add('{\n', 'p');
+  entries.forEach(([k, v], i) => {
+    add('  ', 'p');
+    add('"' + k + '"', 'k');
+    add(': ', 'p');
+    if (typeof v === 'number') add(String(v), 'n');
+    else add(JSON.stringify(v), 's');
+    add(i < entries.length - 1 ? ',\n' : '\n', 'p');
+  });
+  add('}', 'p');
+}
+
+$('#t-run').addEventListener('click', () => {
+  const err = $('#t-err');
+  err.textContent = '';
+  const key = $('#t-subject').value;
+  const task = $('#t-task').value.trim();
+  if (!key || !state.saved || !state.saved.books[key]) { err.textContent = 'Выберите предмет из сохранённых.'; return; }
+  if (!task) { err.textContent = 'Введите номер задания.'; return; }
+  if (!/^[0-9]+([.\-/][0-9]+)?[a-zA-Zа-яА-Я]?$/.test(task)) { err.textContent = 'Номер задания: цифры, например 345, 12.5 или 7а.'; return; }
+
+  const b = state.saved.books[key];
+  const req = {
+    user_id: state.user.id,
+    grade: state.saved.grade,
+    subject: key,
+    book: b.book,
+    year: b.year || '',
+    task_number: task
+  };
+  state.lastRequest = req;
+  renderJson(req);
+  $('#t-copy').disabled = false;
+});
+
+$('#t-task').addEventListener('keydown', e => { if (e.key === 'Enter') $('#t-run').click(); });
+
+$('#t-copy').addEventListener('click', async () => {
+  if (!state.lastRequest) return;
+  const ok = await copyText(JSON.stringify(state.lastRequest, null, 2));
+  toast(ok ? 'JSON скопирован.' : 'Не удалось скопировать JSON.', ok ? undefined : 'error');
+});
+
+/* ====== ВХОД В КАБИНЕТ ====== */
+async function enterDashboard(user) {
+  state.user = user;
+  $('#user-email').textContent = user.email || '';
+  $('#widget-id').textContent = user.id;
+  state.books = {}; state.saved = null; state.grade = 9; state.lastRequest = null;
+  $('#t-json').innerHTML = '<span class="ph">Здесь появится запрос после проверки.</span>';
+  $('#t-copy').disabled = true; $('#t-task').value = '';
+  await loadSettings();
+  renderGrades(); renderSubjects(); renderTester();
+  showScreen('dash');
+}
+
+function leaveDashboard() {
+  state.user = null;
+  $('#password').value = ''; $('#password2').value = '';
+  setMode('login');
+  showScreen('auth');
+}
+
+/* ====== СТАРТ ====== */
+setMode('login');
+renderGrades(); renderSubjects(); renderTester();
+
+if (sb) {
+  /* Не вызываем запросы к Supabase прямо внутри колбэка (избегаем взаимной блокировки) */
+  sb.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => {
+      if (session && session.user) {
+        if (!state.user || state.user.id !== session.user.id) enterDashboard(session.user);
+      } else if (state.user) {
+        leaveDashboard();
+        if (event === 'SIGNED_OUT') toast('Вы вышли из аккаунта.');
+      }
+    }, 0);
+  });
+}
+</script>
+</body>
+</html>
