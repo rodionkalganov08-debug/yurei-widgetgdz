@@ -7,9 +7,9 @@ export default async function handler(req, res) {
 
   const SUPABASE_URL = process.env.SUPABASE_URL;
   const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
-  const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+  const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
 
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !GITHUB_TOKEN) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY || !OPENROUTER_API_KEY) {
     return res.status(500).json({ error: 'Не заданы ключи в Vercel' });
   }
 
@@ -21,7 +21,6 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Передайте user_id, subject и task_number' });
     }
 
-    // 1. Читаем учебники пользователя из Supabase
     const sbResponse = await fetch(
       `${SUPABASE_URL}/rest/v1/user_settings?user_id=eq.${encodeURIComponent(user_id)}&select=*`,
       {
@@ -42,36 +41,29 @@ export default async function handler(req, res) {
     const books = userRow.books_json || userRow.books || userRow.settings || {};
     const bookInfo = books[subject] ? JSON.stringify(books[subject]) : JSON.stringify(books);
 
-    // 2. Запрос к рабочему эндпоинту GitHub Models
-    const host = ['models', 'inference', 'ai', 'azure', 'com'].join('.');
-    const aiUrl = `https://${host}/chat/completions`;
+    const aiHost = ['openrouter', 'ai'].join('.');
+    const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
     const prompt = `Реши школьное задание. Класс: ${grade}. Предмет: ${subject}. Учебник: ${bookInfo}. Номер: ${task_number}. Напиши условие (если знаешь) и пошаговое решение как в школьной тетради (Дано, Решение, Ответ). Кратко и без воды.`;
 
     const aiResponse = await fetch(aiUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${GITHUB_TOKEN}`,
+        'Authorization': `Bearer ${OPENROUTER_API_KEY}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'openrouter/free',
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.3
       })
     });
 
-    const rawText = await aiResponse.text();
-    let aiData;
-    try {
-      aiData = JSON.parse(rawText);
-    } catch {
-      return res.status(502).json({ error: `Некорректный ответ от API (${aiUrl}): ${rawText.slice(0, 150)}` });
-    }
+    const aiData = await aiResponse.json();
 
     if (!aiResponse.ok) {
       return res.status(502).json({
-        error: `Ошибка GitHub Models: ${aiData.error?.message || JSON.stringify(aiData)}`
+        error: `Ошибка OpenRouter: ${aiData.error?.message || JSON.stringify(aiData)}`
       });
     }
 
