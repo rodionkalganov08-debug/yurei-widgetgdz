@@ -53,8 +53,9 @@ export default async function handler(req, res) {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'google/gemma-3-27b-it:free',
-max_tokens: 700,
+      model: 'openrouter/free',
+max_tokens: 500,
+
 
         messages: [{ role: 'user', content: prompt }],
         temperature: 0.3
