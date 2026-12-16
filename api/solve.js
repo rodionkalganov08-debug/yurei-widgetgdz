@@ -54,7 +54,6 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
       model: 'openrouter/free',
-max_tokens: 500,
 
 
         messages: [{ role: 'user', content: prompt }],
@@ -70,7 +69,9 @@ max_tokens: 500,
       });
     }
 
-    const answer = aiData.choices?.[0]?.message?.content || 'Пустой ответ от ИИ';
+    const msg = aiData.choices?.[0]?.message;
+const answer = msg?.content || msg?.reasoning || 'Пустой ответ от ИИ';
+
     return res.status(200).json({ answer });
 
   } catch (err) {
