@@ -94,7 +94,7 @@ export default async function handler(req, res) {
     const aiHost = ['openrouter', 'ai'].join('.');
     const aiUrl = `https://${aiHost}/api/v1/chat/completions`;
 
-    const formatRules = 'Пиши строго как в обычном печатном решебнике ГДЗ для списывания в тетрадь. Никаких вступлений, теории и длинных текстовых объяснений — только само решение по действиям (а, б, в... если есть пункты) и краткий Ответ. Запрещено использовать LaTeX, знаки $, скобки \\( \\), команды \\text, звёздочки **, решётки ### и нижние подчёркивания _. Умножение пиши точкой ·, степени как x², x³, индексы слитно (a1, S10), дроби как a/b, корни как √x.';
+    const formatRules = 'Пиши строго как в обычном печатном решебнике ГДЗ для списывания в тетрадь. Никаких вступлений, теории и длинных текстовых объяснений — только само решение по действиям (а, б, в... если есть пункты) и краткий Ответ. Запрещено использовать Markdown и LaTeX: никаких знаков $, звёздочек *, решёток #, кавычек ` и нижних подчёркиваний _. Умножение пиши точкой ·, степени как x², x³, индексы слитно (a1, S10), дроби как a/b, корни как √x.';
 
     const prompt = searchSnippets
       ? `Ученик ${grade} класса, предмет: ${subject}, учебник: ${bookText || 'не указан'}, задание №${task_number}.\n\nДанные из решебника:\n${searchSnippets}\n\nНапиши готовое решение задания №${task_number} точно по образцу школьного ГДЗ. ${formatRules}`
@@ -123,7 +123,7 @@ export default async function handler(req, res) {
     const msg = aiData.choices?.[0]?.message;
     let answer = msg?.content || msg?.reasoning || 'Не удалось получить ответ';
 
-    // Принудительная очистка всех технических, LaTeX, физических и индексных символов
+    // Полная очистка от Markdown, LaTeX и любых лишних знаков разметки
     answer = answer
       .replace(/\\\(/g, '')
       .replace(/\\\)/g, '')
@@ -135,7 +135,8 @@ export default async function handler(req, res) {
       .replace(/\\;/g, ' ')
       .replace(/\$\$/g, '')
       .replace(/\$/g, '')
-      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/`/g, '')
       .replace(/^#{1,6}\s*/gm, '')
       .replace(/\\cdot/g, '·')
       .replace(/\\times/g, '×')
@@ -155,6 +156,7 @@ export default async function handler(req, res) {
       .replace(/\^n/g, 'ⁿ')
       .replace(/_\{([^}]+)\}/g, '$1')
       .replace(/_([a-zA-Z0-9]+)/g, '$1')
+      .replace(/_/g, '')
       .replace(/\\left\(/g, '(')
       .replace(/\\right\)/g, ')');
 
