@@ -23,29 +23,43 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Передайте user_id, subject и task_number' });
     }
 
+    // 1. Получаем все настройки пользователя из Supabase (совместимо с sb_secret_...)
     const sbResponse = await fetch(
-      `${SUPABASE_URL}/rest/v1/user_settings?user_id=eq.${encodeURIComponent(user_id)}&select=grade,books_json`,
+      `${SUPABASE_URL}/rest/v1/user_settings?user_id=eq.${encodeURIComponent(user_id)}&select=*`,
       {
         headers: {
           apikey: SUPABASE_SERVICE_KEY,
-          Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`
+          'Content-Type': 'application/json'
         }
       }
     );
 
     const rows = await sbResponse.json();
-    if (!rows || rows.length === 0) {
-      return res.status(404).json({ error: 'Пользователь не найден или учебники не сохранены на сайте' });
+
+    if (!sbResponse.ok || !Array.isArray(rows)) {
+      return res.status(500).json({
+        error: `Ошибка базы Supabase: ${JSON.stringify(rows)}`
+      });
     }
 
-    const { grade, books_json } = rows[0];
-    const bookInfo = books_json && books_json[subject]
-      ? JSON.stringify(books_json[subject])
-      : 'стандартный школьный учебник ФГОС';
+    if (rows.length === 0) {
+      return res.status(404).json({
+        error: 'Настройки пользователя не найдены. Зайди на сайт, выбери учебники и нажми «Сохранить».'
+      });
+    }
 
-    const prompt = `Ты помощник по школьным домашним заданиям. Ученик ${grade || ''} класса. Предмет: ${subject}. Учебник: ${bookInfo}. Задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение так, как его оформляют в школьной тетради в РФ (Дано, Найти, Решение, Ответ — где применимо). Без лишней воды.`;
+    const userRow = rows[0];
+    const grade = userRow.grade || userRow.class || userRow.user_grade || '';
+    const books = userRow.books_json || userRow.books || userRow.settings || {};
+    const bookInfo = books[subject]
+      ? JSON.stringify(books[subject])
+      : JSON.stringify(books);
 
-    const aiResponse = await fetch('https://azure.com', {
+    // 2. Отправляем запрос в бесплатный GitHub Models API
+    const aiEndpoint = 'https://models.' + 'azure.com';
+    const prompt = `Ты помощник по школьным домашним заданиям. Ученик ${grade} класса. Предмет: ${subject}. Учебники пользователя: ${bookInfo}. Задание №${task_number}. Напиши условие (если знаешь) и подробное пошаговое решение так, как его оформляют в школьной тетради в РФ (Дано, Найти, Решение, Ответ — где применимо). Без лишней воды.`;
+
+    const aiResponse = await fetch(aiEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
